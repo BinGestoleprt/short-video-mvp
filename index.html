@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kurzvideo Generator</title>
+  <style>
+    body{font-family:sans-serif;max-width:600px;margin:20px auto;padding:0 12px}
+    textarea{width:100%;height:120px}
+    button{margin:8px 0;padding:10px;border:0;border-radius:6px;cursor:pointer}
+    video{display:block;margin-top:12px;width:240px;height:427px;background:#000}
+  </style>
+</head>
+<body>
+  <h1>Kurzvideo Generator</h1>
+  <p>Text eingeben → Video generieren → Download → manuell auf YouTube hochladen.</p>
+
+  <textarea id="script">Du schaffst das!\nBleib dran!\nJeden Tag ein Schritt.</textarea>
+  <br>
+  <button id="generate">Generate Video</button>
+  <button id="download" disabled>Download Video</button>
+
+  <video id="preview" controls></video>
+  <canvas id="canvas" width="720" height="1280" style="display:none"></canvas>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const preview = document.getElementById("preview");
+    let generatedFile = null;
+
+    function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+    async function renderShort(text, duration=6, fps=25){
+      const lines = text.split(/\\n/).filter(Boolean);
+      const totalFrames = duration * fps;
+      const framesPerLine = Math.floor(totalFrames / lines.length);
+      const stream = canvas.captureStream(fps);
+      const chunks = [];
+      const recorder = new MediaRecorder(stream, {mimeType:"video/webm"});
+      recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
+      recorder.start();
+
+      let frame=0;
+      while(frame<totalFrames){
+        const lineIndex = Math.floor(frame/framesPerLine);
+        const currentText = lines[Math.min(lineIndex, lines.length-1)];
+        ctx.fillStyle = "linear-gradient(#f06,#f90)";
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle="white";
+        ctx.font="bold 60px sans-serif";
+        ctx.textAlign="center";
+        ctx.fillText(currentText, canvas.width/2, canvas.height/2);
+        await wait(1000/fps);
+        frame++;
+      }
+
+      recorder.stop();
+      await new Promise(res=>recorder.onstop=res);
+      const blob = new Blob(chunks, {type:"video/webm"});
+      return new File([blob], "short_"+Date.now()+".webm", {type:"video/webm"});
+    }
+
+    document.getElementById("generate").onclick = async ()=>{
+      generatedFile = await renderShort(document.getElementById("script").value);
+      preview.src = URL.createObjectURL(generatedFile);
+      document.getElementById("download").disabled = false;
+    };
+
+    document.getElementById("download").onclick = ()=>{
+      if(!generatedFile) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(generatedFile);
+      a.download = generatedFile.name;
+      a.click();
+    };
+  </script>
+</body>
+</html>
